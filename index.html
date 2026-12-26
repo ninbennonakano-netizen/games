@@ -202,6 +202,7 @@ p{margin:0;line-height:1.7}
 <div id="play" hidden>
 <div class="row" id="games"><button data-menu>← あそびをえらぶ</button></div>
 <div class="row" id="modes"></div>
+<div class="row" id="sizes" hidden></div>
 <div class="row" id="levels"></div>
 <p id="rule"></p>
 <div id="turn" aria-live="polite"></div>
@@ -230,6 +231,10 @@ rpg:{name:'らくがき冒険',rule:'自分でかいた絵が主人公とモン�
 const $=id=>document.getElementById(id), U=60;
 let inMenu=true,scroll=[0,0],game='tsumi',cell=40,first=0,moves=[],win=null,score={ox:[0,0],tsumi:[0,0],'ox-cpu':[0,0],'tsumi-cpu':[0,0],num:[0,0],'num-cpu':[0,0],sea:[0,0],'sea-cpu':[0,0],bou:[0,0],'bou-cpu':[0,0],eshi:[0,0],'eshi-cpu':[0,0],ten:[0,0],'ten-cpu':[0,0],pen:[0,0],'pen-cpu':[0,0]},armed=false,cpu=false,level=1,timer=0;
 let guide=[false,false];
+/* ぼうの数・点の数（0:少ない 1:ふつう 2:多い） */
+const SIZES={bou:['ぼう6本','ぼう15本','ぼう28本'],ten:['点4×4','点6×6','点8×8']};
+let sz={bou:1,ten:1};
+try{const v=JSON.parse(localStorage.getItem('kami-pen-size'));for(const k in sz)if(v&&SIZES[k][v[k]])sz[k]=v[k]}catch(e){}
 try{const v=JSON.parse(localStorage.getItem('kami-pen-guide'));if(Array.isArray(v))guide=[!!v[0],!!v[1]]}catch(e){}
 const key=()=>game+(cpu?'-cpu':''), thinking=()=>cpu&&!over()&&turn()===1;
 try{const s=JSON.parse(localStorage.getItem('kami-pen'));for(const k in score)if(s&&s[k])score[k]=s[k]}catch(e){}
@@ -279,6 +284,8 @@ function render(fresh){
  $('menu').hidden=!inMenu;$('play').hidden=inMenu;
  $('title').textContent=inMenu?'かみとペンのあそび':G[game].name;
  if(inMenu){renderMenu();return}
+ $('sizes').hidden=!SIZES[game];
+ $('sizes').innerHTML=SIZES[game]?SIZES[game].map((l,i)=>btn('size',i,i===sz[game],l)).join(''):'';
  $('yaku').hidden=game!=='yaku';
  if(game==='yaku'){for(const id of ['modes','levels','tally','wrap','undo','guides','num','zoom','rpg','turn','rule'])$(id).hidden=true;$('clear').parentElement.hidden=true;$('again').hidden=true;YAKU.show();return}
  if(game==='rpg'){for(const id of ['modes','levels','tally','wrap','undo','guides','num','zoom'])$(id).hidden=true;$('clear').parentElement.hidden=true;$('again').hidden=true;$('rpg').hidden=false;$('rule').hidden=true;$('turn').hidden=true;RPG.show();return}
@@ -588,7 +595,7 @@ function renderSea(){
 $('num').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)seaPress(b.dataset.a,+b.dataset.i)});
 /* ぼうけし（5段のピラミッド） */
 let B;
-function newBou(){B={rows:[1,2,3,4,5].map(n=>Array(n).fill(-1)),turn:first,sel:null,winner:null}}
+function newBou(){B={rows:Array.from({length:[3,5,7][sz.bou]},(_,i)=>Array(i+1).fill(-1)),turn:first,sel:null,winner:null}}
 /* つづいて残っているぼうのかたまり */
 const segs=rows=>rows.flatMap((row,y)=>{const a=[];row.forEach((v,x)=>{if(v>=0)return;const l=a.at(-1);if(l&&l.y===y&&l.b===x-1)l.b=x;else a.push({y,a:x,b:x})});return a});
 const memo={};
@@ -735,12 +742,15 @@ window.addEventListener('pointermove',e=>{if(!drawing||e.pointerId!==drawing.id)
  drawing.l.p.push(point(e,drawing.el));drawing.path.setAttribute('d',`M${drawing.l.p[0]}L${drawing.l.p.slice(1).join(' ')}`)});
 for(const t of ['pointerup','pointercancel'])window.addEventListener(t,e=>{if(!drawing||e.pointerId!==drawing.id)return;drawing=null;
  for(const b of $('num').querySelectorAll('[data-e="back"],[data-e="wipe"],[data-e="drawn"]'))b.disabled=false});
-/* じんとり（点は6×6、四角は25こ） */
+/* じんとり（四角の数はいつも奇数なので、引き分けにならない） */
 let D;
-const NB=5, GAP=60;
-const EDGES=[];for(let y=0;y<=NB;y++)for(let x=0;x<NB;x++)EDGES.push('h,'+x+','+y);for(let y=0;y<NB;y++)for(let x=0;x<=NB;x++)EDGES.push('v,'+x+','+y);
-const BOXES=[];for(let y=0;y<NB;y++)for(let x=0;x<NB;x++)BOXES.push([`h,${x},${y}`,`h,${x},${y+1}`,`v,${x},${y}`,`v,${x+1},${y}`]);
-function newTen(){D={lines:{},boxes:Array(NB*NB).fill(-1),turn:first,last:null,winner:null}}
+const GAP=60;
+let NB,EDGES,BOXES;
+function newTen(){
+ NB=[3,5,7][sz.ten];EDGES=[];BOXES=[];
+ for(let y=0;y<=NB;y++)for(let x=0;x<NB;x++)EDGES.push('h,'+x+','+y);for(let y=0;y<NB;y++)for(let x=0;x<=NB;x++)EDGES.push('v,'+x+','+y);
+ for(let y=0;y<NB;y++)for(let x=0;x<NB;x++)BOXES.push([`h,${x},${y}`,`h,${x},${y+1}`,`v,${x},${y}`,`v,${x+1},${y}`]);
+ D={lines:{},boxes:Array(NB*NB).fill(-1),turn:first,last:null,winner:null}}
 const boxCount=p=>D.boxes.filter(v=>v===p).length;
 /* 線を1本ひく。四角ができたらもう1回 */
 function draw(e){
@@ -954,6 +964,9 @@ $('menu').onclick=e=>{const el=e.target.closest('[data-game]');if(!el)return;
  render();window.scrollTo(0,0);
  if(same&&big()&&moves.length){$('wrap').scrollLeft=scroll[0];$('wrap').scrollTop=scroll[1]}};
 $('modes').onclick=e=>{const v=e.target.dataset.cpu;if(v!==undefined&&!!+v!==cpu){cpu=!!+v;first=0;moves=[];win=null;newAll();render()}};
+$('sizes').onclick=e=>{const v=e.target.dataset.size;if(v===undefined||+v===sz[game])return;sz[game]=+v;
+ try{localStorage.setItem('kami-pen-size',JSON.stringify(sz))}catch(e){}
+ first=0;newAll();render();$('sizes').querySelector(`[data-size="${v}"]`).focus()};
 $('levels').onclick=e=>{const v=e.target.dataset.level;if(v!==undefined&&+v!==level){level=+v;first=0;moves=[];win=null;newAll();render()}};
 $('guides').onclick=e=>{const b=e.target.closest('[data-guide]');if(!b)return;const p=+b.dataset.guide;guide[p]=!guide[p];
  try{localStorage.setItem('kami-pen-guide',JSON.stringify(guide))}catch(e){}
