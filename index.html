@@ -136,6 +136,8 @@ p{margin:0;line-height:1.7}
 @media (prefers-reduced-motion:reduce){#topart .line{animation:none}}
 #enter{margin-top:20px;font-size:1.6rem;padding:16px 56px;background:var(--hl)}
 #totop{justify-content:flex-start}
+#sound{margin-top:28px}
+#sound button{font-size:.85rem;padding:6px 12px}
 #go button{font-size:1.3rem;padding:14px 34px}
 #go button:first-child{background:var(--hl)}
 #games #help{margin-left:auto}
@@ -241,6 +243,7 @@ p{margin:0;line-height:1.7}
 <div class="tally" id="tally"></div>
 <div class="row"><button id="clear">かちの数をけす</button></div>
 </div>
+<div class="row" id="sound"></div>
 </main>
 <script>
 const G={ox:{name:'○×ゲーム',rule:'じゅんばんに書いて、たて・よこ・ななめに3つならべたら勝ち。',n:3},
@@ -255,6 +258,65 @@ yaku:{name:'ないしょバトル',rule:'かいた3体の絵に、ないしょ�
 rpg:{name:'らくがき冒険',rule:'自分でかいた絵が主人公とモンスターになる冒険だよ。迷路を歩いてボスをさがそう。寄り道すると宝箱や泉があるかも。とびらを開けるには、かぎが必要だよ。'}};
 const $=id=>document.getElementById(id), U=60;
 let inMenu=true,scroll=[0,0],game='tsumi',cell=40,first=0,moves=[],win=null,score={ox:[0,0],tsumi:[0,0],'ox-cpu':[0,0],'tsumi-cpu':[0,0],num:[0,0],'num-cpu':[0,0],sea:[0,0],'sea-cpu':[0,0],bou:[0,0],'bou-cpu':[0,0],eshi:[0,0],'eshi-cpu':[0,0],ten:[0,0],'ten-cpu':[0,0],pen:[0,0],'pen-cpu':[0,0]},armed=false,cpu=false,level=1,timer=0;
+/* ===== 音（曲も効果音も、ここで作って鳴らす） ===== */
+const SND=(()=>{
+ const on={bgm:true,se:true};
+ try{const v=JSON.parse(localStorage.getItem('kami-pen-sound'));if(v){on.bgm=!!v.bgm;on.se=!!v.se}}catch(e){}
+ let ac=null,music,timer=0,step=0,next=0;
+ const hz=n=>440*Math.pow(2,(n-69)/12);
+ function tone(n,at,len,vol,type='triangle',out){
+  const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=hz(n);
+  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+.012);g.gain.exponentialRampToValueAtTime(.001,at+len);
+  o.connect(g);g.connect(out||ac.destination);o.start(at);o.stop(at+len+.05);
+ }
+ function noise(at,len,vol,freq){
+  const b=ac.createBuffer(1,Math.ceil(ac.sampleRate*len),ac.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/d.length);
+  const src=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();
+  src.buffer=b;f.type='bandpass';f.frequency.value=freq;f.Q.value=.8;g.gain.value=vol;
+  src.connect(f);f.connect(g);g.connect(ac.destination);src.start(at);
+ }
+ /* 自作の曲: 8小節のくりかえし（0は休み） */
+ const TUNE=[72,0,76,79,76,0,72,0, 74,0,77,81,79,0,0,0, 76,0,79,84,81,0,79,76, 74,76,74,71,72,0,0,0,
+             69,0,72,76,74,0,72,0, 77,0,76,74,76,0,0,0, 79,0,76,72,74,0,77,74, 72,0,79,0,72,0,0,0];
+ const BASS=[48,53,48,55, 45,53,55,48];
+ function schedule(){
+  while(next<ac.currentTime+.6){
+   const n=TUNE[step%TUNE.length];
+   if(n)tone(n,next,.34,.06,'triangle',music);
+   if(step%4===0)tone(BASS[Math.floor(step/8)%BASS.length]+(step%8?7:0),next,.5,.07,'sine',music);
+   step++;next+=.24;
+  }
+ }
+ function bgm(){
+  const want=ac&&on.bgm&&!document.hidden;
+  if(want&&!timer){music=ac.createGain();music.connect(ac.destination);next=ac.currentTime+.1;timer=setInterval(schedule,120);schedule()}
+  if(!want&&timer){clearInterval(timer);timer=0;music.disconnect()}
+ }
+ /* ブラウザは、画面にさわるまで音を出せない */
+ function unlock(){
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  if(!ac)ac=new AC();if(ac.state!=='running')ac.resume().catch(()=>{});bgm();
+ }
+ const SE={
+  tap:t=>tone(84,t,.09,.12,'sine'),
+  write:t=>{noise(t,.13,.5,2600);tone(67,t,.08,.06,'sine')},
+  flick:t=>noise(t,.3,.6,1200),
+  hit:t=>{noise(t,.16,.9,300);tone(43,t,.2,.2,'square')},
+  win:t=>[72,76,79,84,79,84].forEach((n,i)=>tone(n,t+i*.11,i===5?.6:.18,.14))};
+ return {on,unlock,
+  play(k){if(ac&&on.se&&!document.hidden)SE[k](ac.currentTime+.01)},
+  toggle(k){on[k]=!on[k];try{localStorage.setItem('kami-pen-sound',JSON.stringify(on))}catch(e){}unlock();bgm()},
+  refresh:bgm};
+})();
+for(const t of ['pointerup','touchend','click','keydown'])document.addEventListener(t,SND.unlock,true);
+document.addEventListener('visibilitychange',SND.refresh);
+function soundRow(){$('sound').innerHTML=[['bgm','BGM'],['se','こうかおん']].map(([k,l])=>`<button data-sound="${k}" aria-pressed="${SND.on[k]}">${l} ${SND.on[k]?'あり':'なし'}</button>`).join('')}
+$('sound').onclick=e=>{const b=e.target.closest('[data-sound]');if(!b)return;const k=b.dataset.sound;SND.toggle(k);soundRow();$('sound').querySelector(`[data-sound="${k}"]`).focus()};
+soundRow();
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled)SND.play('tap')},true);
+/* 勝負がついた瞬間に1回だけ鳴らす */
+let rang=false;
 let guide=[false,false];
 /* 画面: タイトル → ゲーム選択 → じゅんび → ゲーム（冒険とないしょバトルは、それぞれのじゅんび画面がある） */
 let titled=true,setup=false,begun=false,showRule=false;
@@ -291,6 +353,7 @@ function play(x,y){
  if(over())return;
  if(game==='tsumi'){y=moves.filter(m=>m.x===x).length;if(y>=H())return}else if(at(x,y))return;
  const m={x,y,p:turn()};moves.push(m);win=findWin(m);
+ SND.play('write');
  if(win){score[key()][m.p]++;save()}
  render(true);
  if(over())celebrate(800);
@@ -336,6 +399,7 @@ function render(fresh){
  if(game==='rpg'){for(const id of ['modes','levels','tally','wrap','undo','guides','num','zoom'])$(id).hidden=true;$('clear').parentElement.hidden=true;$('again').hidden=true;$('rpg').hidden=false;$('rule').hidden=true;$('turn').hidden=true;RPG.show();return}
  if(setup&&!own()){renderSetup();return}
  $('turn').classList.toggle('done',isDone());
+ if(isDone()&&!rang)SND.play('win');rang=isDone();
  const num=game==='num'||game==='sea'||game==='bou'||game==='eshi'||game==='ten'||game==='pen';
  const coop=game==='eshi';
  const rpg=game==='rpg';$('rpg').hidden=!rpg;$('rule').hidden=rpg;$('turn').hidden=rpg;
@@ -477,6 +541,7 @@ function cpuGuess(){
  return rand(ALL.filter(c=>!used.has(c)&&keep.every(x=>{const [h,b]=judge(c,x.g);return h===x.h&&b===x.b})));
 }
 function guess(p,g){
+ SND.play('write');
  const [h,b]=judge(N.secret[1-p],g);N.hist[p].push({g,h,b});N.turn=1-p;
  /* 後攻にも同じ回数の番がある */
  if(N.hist[0].length===N.hist[1].length){
@@ -558,6 +623,7 @@ function newSea(){S={phase:cpu?'set':'cover',setter:0,ships:[scatter(),scatter()
 function newAll(){YAKU.reset();RPG.reset();newNum();newSea();newBou();newEshi();newTen();newPen()}
 /* p が相手の海の i をねらう */
 function fire(p,i){
+ SND.play('write');
  const k=shipAt(1-p,i),res=k>=0?'hit':around(i).some(n=>shipAt(1-p,n)>=0)?'near':'miss';
  S.shots[p][i]=res;
  const down=k>=0&&sunk(p,k);
@@ -671,6 +737,7 @@ function cpuBou(){
  return rand(level>0&&safe.length?safe:all);
 }
 function erase({y,a,b}){
+ SND.play('write');
  const p=B.turn;for(let x=a;x<=b;x++)B.rows[y][x]=p;
  B.sel=null;B.turn=1-p;
  if(!segs(B.rows).length){B.winner=1-p;score[key()][B.winner]++;save()}
@@ -805,7 +872,7 @@ function newTen(){
 const boxCount=p=>D.boxes.filter(v=>v===p).length;
 /* 線を1本ひく。四角ができたらもう1回 */
 function draw(e){
- const p=D.turn;D.lines[e]=p;D.last=e;let got=0;
+ SND.play('write');const p=D.turn;D.lines[e]=p;D.last=e;let got=0;
  BOXES.forEach((b,i)=>{if(D.boxes[i]<0&&b.includes(e)&&b.every(k=>k in D.lines)){D.boxes[i]=p;got++}});
  if(D.boxes.every(v=>v>=0)){D.winner=boxCount(0)>boxCount(1)?0:1;score[key()][D.winner]++;save()}
  else if(!got)D.turn=1-p;
@@ -901,6 +968,7 @@ function slide(from,angle,len){
  return {p,s:n};
 }
 function shoot(angle,power){
+ SND.play('flick');
  const who_=K.turn,from=K.pos[who_];
  /* 本物のペンみたいに、ほんの少しぶれる */
  const end=slide(from,angle+(Math.random()-.5)*.07,Math.min(REACH,power));
@@ -1353,7 +1421,7 @@ function screen(){
  case 'end':return ['冒険のけっか',`<div class="big">${G.win?'クリア！':two?'敵側の勝ち！':'まけてしまった…'}</div>${pic(art[G.win?0:4],'class="canvas" aria-hidden="true"')}${btn('again','同じ絵でもう一回')}${btn('title','さいしょから')}`];
  }
 }
-function render(){const [h,b]=screen();$('rhead').textContent=h;$('rbody').innerHTML=b}
+function render(){if(G.phase==='end'&&G.win){if(!G.sung){G.sung=true;SND.play('win')}}else G.sung=false;const [h,b]=screen();$('rhead').textContent=h;$('rbody').innerHTML=b}
 let timer=0;
 const calm=()=>window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
 const unitEl=key=>$('rbody').querySelector(`[data-u="${key}"]`);
@@ -1362,6 +1430,7 @@ function setHp(m){
   el.querySelector('.hp i').style.width=100*m[k][i]/u.max+'%';el.querySelector('.n').textContent=`${m[k][i]}/${u.max}`;el.classList.toggle('down',!m[k][i])});
 }
 function shake(power){
+ SND.play('hit');
  if(calm())return;const d=v=>({transform:`translate(${v*power}px,${-v*power/3}px)`});
  $('rpg').animate([d(0),d(-1),d(1),d(-.6),d(.4),d(0)],{duration:240});
 }
@@ -1586,10 +1655,11 @@ function screen(){
  }
 }
 function render(){
+ if(Y.phase==='end'){if(!Y.sung){Y.sung=true;SND.play('win')}}else Y.sung=false;
  clearTimeout(timer);$('yaku').innerHTML=screen();
  if(Y.phase==='play'&&cpu&&Y.turn===1)timer=setTimeout(()=>{move(cpuMove());render();shake()},Y.hit?1600:900);
 }
-function shake(){if(!Y.hit||window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+function shake(){if(Y.hit)SND.play('hit');if(!Y.hit||window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches)return;
  const el=$('yaku');if(el.animate)el.animate([0,-8,8,-5,3,0].map(v=>({transform:`translateX(${v}px)`})),{duration:300})}
 function setup(p){
  Y.who=p;Y.pick=null;
