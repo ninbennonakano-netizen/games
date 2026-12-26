@@ -127,6 +127,15 @@ p{margin:0;line-height:1.7}
 .tally div{min-width:0;border-top:2px solid var(--ink);padding-top:6px;display:flex;flex-direction:column;align-items:center;gap:4px}
 .tally span{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;min-height:34px}
 [hidden]{display:none!important}
+/* タイトルと じゅんび */
+#top{display:flex;flex-direction:column;align-items:center;gap:24px;padding-block:8px}
+#top .sub{font:400 1.5rem var(--display);margin:0}
+#topart{width:min(60vw,220px);height:auto}
+#enter{font-size:1.6rem;padding:16px 56px;background:var(--hl)}
+#totop{justify-content:flex-start}
+#go button{font-size:1.3rem;padding:14px 34px}
+#go button:first-child{background:var(--hl)}
+#games #help{margin-left:auto}
 /* らくがき冒険 */
 #rpg .col{display:flex;flex-direction:column;gap:10px}
 #rpg .col small{display:block;font-weight:500;font-size:.8rem}
@@ -198,21 +207,28 @@ p{margin:0;line-height:1.7}
 </style>
 <main>
 <h1 id="title">かみとペンのあそび</h1>
+<div id="top" hidden>
+<p class="sub">～親子で対戦～</p>
+<svg viewBox="0 0 64 64" aria-hidden="true" id="topart"></svg>
+<button id="enter">あそぶ</button>
+</div>
+<div class="row" id="totop" hidden><button>← タイトル</button></div>
 <div class="menu" id="menu"></div>
 <div id="play" hidden>
-<div class="row" id="games"><button data-menu>← あそびをえらぶ</button></div>
+<div class="row" id="games"><button data-menu>← あそびをえらぶ</button><button id="help" aria-pressed="false" hidden>ルール</button></div>
 <div class="row" id="modes"></div>
 <div class="row" id="sizes" hidden></div>
 <div class="row" id="levels"></div>
+<div class="row" id="guides"></div>
 <p id="rule"></p>
+<div class="row" id="go" hidden></div>
 <div id="turn" aria-live="polite"></div>
 <div id="num" hidden></div>
 <div id="yaku" hidden></div>
 <div id="rpg" class="col" hidden><h2 id="rhead"></h2><div id="rbody" class="col"></div></div>
 <div id="wrap"><svg id="board" role="group" aria-label="ゲームばん"></svg></div>
 <div class="row" id="zoom" hidden><button data-z="0.8">ちいさく</button><button data-z="1.25">おおきく</button><button data-z="0">ぜんたい</button></div>
-<div class="row"><button id="undo">ひとつもどす</button><button id="again">もういちど</button></div>
-<div class="row" id="guides"></div>
+<div class="row"><button id="undo">ひとつもどす</button><button id="again">もういちど</button><button id="tomenu" hidden>ほかのあそび</button></div>
 <div class="tally" id="tally"></div>
 <div class="row"><button id="clear">かちの数をけす</button></div>
 </div>
@@ -231,6 +247,9 @@ rpg:{name:'らくがき冒険',rule:'自分でかいた絵が主人公とモン�
 const $=id=>document.getElementById(id), U=60;
 let inMenu=true,scroll=[0,0],game='tsumi',cell=40,first=0,moves=[],win=null,score={ox:[0,0],tsumi:[0,0],'ox-cpu':[0,0],'tsumi-cpu':[0,0],num:[0,0],'num-cpu':[0,0],sea:[0,0],'sea-cpu':[0,0],bou:[0,0],'bou-cpu':[0,0],eshi:[0,0],'eshi-cpu':[0,0],ten:[0,0],'ten-cpu':[0,0],pen:[0,0],'pen-cpu':[0,0]},armed=false,cpu=false,level=1,timer=0;
 let guide=[false,false];
+/* 画面: タイトル → ゲーム選択 → じゅんび → ゲーム（冒険とないしょバトルは、それぞれのじゅんび画面がある） */
+let titled=true,setup=false,begun=false,showRule=false;
+const own=()=>game==='yaku'||game==='rpg';
 /* ぼうの数・点の数（0:少ない 1:ふつう 2:多い） */
 const SIZES={bou:['ぼう6本','ぼう15本','ぼう28本'],ten:['点4×4','点6×6','点8×8']};
 let sz={bou:1,ten:1};
@@ -279,17 +298,34 @@ function chrome(){
 /* 勝負がついたとき、結果の表示が画面の外ならそこまで動かす */
 let showTimer=0;
 function celebrate(delay){showTimer=setTimeout(()=>$('turn').scrollIntoView({block:'nearest',behavior:'smooth'}),delay)}
+const isDone=()=>game==='num'?N.phase==='done':game==='sea'?S.phase==='done':game==='bou'?B.winner!==null:game==='eshi'?false:game==='ten'?D.winner!==null:game==='pen'?K.phase==='done':!!over();
+function renderSetup(){
+ for(const id of ['turn','num','yaku','rpg','wrap','zoom','undo','again','tomenu','help'])$(id).hidden=true;
+ const coop=game==='eshi';
+ chrome();
+ for(const id of ['modes','levels','tally'])$(id).hidden=coop;
+ $('clear').parentElement.hidden=coop;
+ $('rule').hidden=false;$('go').hidden=false;$('guides').hidden=game!=='tsumi';
+ $('guides').innerHTML=game==='tsumi'?(cpu?[0]:[0,1]).map(p=>btn('guide',p,guide[p],`${icon(p)} ${cpu?'きみの':''}ガイド${guide[p]?'あり':'なし'}`)).join(''):'';
+ $('go').innerHTML=begun&&!isDone()?'<button data-go="resume">つづきから</button><button data-go="start">はじめから</button>':'<button data-go="start">はじめる</button>';
+}
 function render(fresh){
  clearTimeout(timer);clearTimeout(showTimer);RPG.stop();YAKU.stop();
- $('menu').hidden=!inMenu;$('play').hidden=inMenu;
+ $('top').hidden=!(inMenu&&titled);$('totop').hidden=$('menu').hidden=!inMenu||titled;$('play').hidden=inMenu;
  $('title').textContent=inMenu?'かみとペンのあそび':G[game].name;
- if(inMenu){renderMenu();return}
+ if(inMenu){
+  if(titled){$('topart').innerHTML=$('topart').innerHTML||topArt;return}
+  renderMenu();return}
+ $('games').firstElementChild.textContent=setup||own()?'← あそびをえらぶ':'← もどる';
+ $('go').hidden=true;
  $('sizes').hidden=!SIZES[game];
  $('sizes').innerHTML=SIZES[game]?SIZES[game].map((l,i)=>btn('size',i,i===sz[game],l)).join(''):'';
  $('yaku').hidden=game!=='yaku';
+ if(own()){$('help').hidden=$('tomenu').hidden=true}
  if(game==='yaku'){for(const id of ['modes','levels','tally','wrap','undo','guides','num','zoom','rpg','turn','rule'])$(id).hidden=true;$('clear').parentElement.hidden=true;$('again').hidden=true;YAKU.show();return}
  if(game==='rpg'){for(const id of ['modes','levels','tally','wrap','undo','guides','num','zoom'])$(id).hidden=true;$('clear').parentElement.hidden=true;$('again').hidden=true;$('rpg').hidden=false;$('rule').hidden=true;$('turn').hidden=true;RPG.show();return}
- $('turn').classList.toggle('done',game==='num'?N.phase==='done':game==='sea'?S.phase==='done':game==='bou'?B.winner!==null:game==='eshi'?false:game==='ten'?D.winner!==null:game==='pen'?K.phase==='done':!!over());
+ if(setup&&!own()){renderSetup();return}
+ $('turn').classList.toggle('done',isDone());
  const num=game==='num'||game==='sea'||game==='bou'||game==='eshi'||game==='ten'||game==='pen';
  const coop=game==='eshi';
  const rpg=game==='rpg';$('rpg').hidden=!rpg;$('rule').hidden=rpg;$('turn').hidden=rpg;
@@ -297,6 +333,11 @@ function render(fresh){
  $('clear').parentElement.hidden=coop;$('again').hidden=coop;
  for(const id of ['wrap','undo','guides'])$(id).hidden=num;
  $('num').hidden=!num;
+ /* じゅんびで使う部品は、ゲーム画面では出さない */
+ for(const id of ['modes','sizes','levels','guides'])$(id).hidden=true;
+ $('clear').parentElement.hidden=true;
+ $('rule').hidden=!showRule;$('help').hidden=false;$('help').setAttribute('aria-pressed',showRule);
+ $('tomenu').hidden=!isDone();
  if(num){$('zoom').hidden=true;chrome();game==='sea'?renderSea():game==='bou'?renderBou():coop?renderEshi():game==='ten'?renderTen():game==='pen'?renderPen():renderNum();return}
  const w=W(),h=H(),ox=game==='ox';
  const vw=w*U+20,vh=h*U+(ox?20:30);$('board').setAttribute('viewBox',`0 0 ${vw} ${vh}`);
@@ -447,6 +488,9 @@ function press(k){
  render();
  if(N.phase==='done')celebrate(100);
 }
+const topArt='<path class="s" d="M23 6V58M41 6V58M6 23H58M6 41H58" stroke="var(--ink)" stroke-width="2"/>'+
+ ['M10 14a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0','M45 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0'].map(d=>`<path class="s" d="${d}" stroke="var(--a)" stroke-width="3"/>`).join('')+
+ '<path class="s" d="M27 27L37 37M37 27L27 37" stroke="var(--b)" stroke-width="3"/>';
 function renderMenu(){
  const l=(d,c='ink',w=3)=>`<path class="s" d="${d}" stroke="var(--${c})" stroke-width="${w}"/>`;
  const o=(x,y,q)=>mark(0,x,y,q,2,''), x=(a,b,q)=>mark(1,a,b,q,5,'');
@@ -491,7 +535,7 @@ function renderNum(){
  $('turn').innerHTML=head;$('num').innerHTML=body;
 }
 $('num').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)press(b.dataset.k)});
-document.addEventListener('keydown',e=>{if(inMenu||game!=='num'||e.target.closest('button'))return;if(/^[0-9]$/.test(e.key))press(e.key);else if(e.key==='Backspace')press('del');else if(e.key==='Enter')press('ok')});
+document.addEventListener('keydown',e=>{if(inMenu||setup||game!=='num'||e.target.closest('button'))return;if(/^[0-9]$/.test(e.key))press(e.key);else if(e.key==='Backspace')press('del');else if(e.key==='Enter')press('ok')});
 /* せんかんゲーム */
 let S;
 const SIZE=6, LENS=[3,2,2];
@@ -968,17 +1012,27 @@ $('undo').onclick=()=>{if(!moves.length)return;if(win){score[key()][win[0].p]=Ma
  const last=moves.pop();if(cpu&&last.p===1)moves.pop();render()};
 $('again').onclick=reset;
 /* メニュー。同じあそびに戻ると、つづきから遊べる */
-$('games').onclick=e=>{if(!e.target.closest('[data-menu]'))return;scroll=[$('wrap').scrollLeft,$('wrap').scrollTop];inMenu=true;render();window.scrollTo(0,0)};
+const toMenu=()=>{inMenu=true;titled=false;render();window.scrollTo(0,0)};
+$('enter').onclick=toMenu;
+$('totop').onclick=e=>{if(!e.target.closest('button'))return;titled=true;render();window.scrollTo(0,0)};
+$('games').onclick=e=>{if(!e.target.closest('[data-menu]'))return;
+ if(setup||own()){toMenu();return}
+ scroll=[$('wrap').scrollLeft,$('wrap').scrollTop];setup=true;render();window.scrollTo(0,0)};
+$('help').onclick=()=>{showRule=!showRule;$('rule').hidden=!showRule;$('help').setAttribute('aria-pressed',showRule)};
+$('tomenu').onclick=toMenu;
 $('menu').onclick=e=>{const el=e.target.closest('[data-game]');if(!el)return;
  const k=el.dataset.game,same=k===game;inMenu=false;
- if(!same){game=k;first=0;moves=[];win=null;newAll()}
- render();window.scrollTo(0,0);
- if(same&&big()&&moves.length){$('wrap').scrollLeft=scroll[0];$('wrap').scrollTop=scroll[1]}};
-$('modes').onclick=e=>{const v=e.target.dataset.cpu;if(v!==undefined&&!!+v!==cpu){cpu=!!+v;first=0;moves=[];win=null;newAll();render()}};
-$('sizes').onclick=e=>{const v=e.target.dataset.size;if(v===undefined||+v===sz[game])return;sz[game]=+v;
+ if(!same){game=k;first=0;moves=[];win=null;begun=false;newAll()}
+ setup=!own();render();window.scrollTo(0,0)};
+$('go').onclick=e=>{const v=e.target.dataset.go;if(!v)return;
+ if(v==='start'){if(begun){if(isDone())first=1-first;moves=[];win=null;newAll()}scroll=null}
+ begun=true;setup=false;showRule=false;render();window.scrollTo(0,0);
+ if(v==='resume'&&scroll&&big()&&moves.length){$('wrap').scrollLeft=scroll[0];$('wrap').scrollTop=scroll[1]}};
+$('modes').onclick=e=>{const v=e.target.dataset.cpu;if(v!==undefined&&!!+v!==cpu){cpu=!!+v;first=0;begun=false;moves=[];win=null;newAll();render()}};
+$('sizes').onclick=e=>{const v=e.target.dataset.size;if(v===undefined||+v===sz[game])return;sz[game]=+v;begun=false;
  try{localStorage.setItem('kami-pen-size',JSON.stringify(sz))}catch(e){}
  first=0;newAll();render();$('sizes').querySelector(`[data-size="${v}"]`).focus()};
-$('levels').onclick=e=>{const v=e.target.dataset.level;if(v!==undefined&&+v!==level){level=+v;first=0;moves=[];win=null;newAll();render()}};
+$('levels').onclick=e=>{const v=e.target.dataset.level;if(v!==undefined&&+v!==level){level=+v;first=0;begun=false;moves=[];win=null;newAll();render()}};
 $('guides').onclick=e=>{const b=e.target.closest('[data-guide]');if(!b)return;const p=+b.dataset.guide;guide[p]=!guide[p];
  try{localStorage.setItem('kami-pen-guide',JSON.stringify(guide))}catch(e){}
  render();$('guides').querySelector(`[data-guide="${p}"]`).focus()};
