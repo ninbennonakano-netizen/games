@@ -224,9 +224,9 @@ sea:{name:'せんかん',rule:'相手の海にかくれた3せきの船を、さ
 bou:{name:'ぼうけし',rule:'じゅんばんに、ぼうを線で消すよ。1回に消せるのは、同じ段でとなりどうしのぼうなら何本でも。最後の1本を消した人が負け。'},
 eshi:{name:'えしりとり',rule:'絵でしりとりをするよ。前の人の絵を見て、そのことばの最後の文字ではじまるものをかこう。さいしょの文字は、毎回かわるよ。'},
 ten:{name:'じんとり',rule:'となりの点と点を、かわりばんこに線でつなぐよ。四角をかこんだら自分のじんちになって、もう1回ひける。じんちが多い方が勝ち。'},
+pen:{name:'ペンはじき',rule:'ペンをはじいて線をのばすよ。コースからはみ出したら、もとの場所からやりなおし。先にゴールした方が勝ち。'},
 yaku:{name:'ないしょバトル',rule:'かいた3体の絵に、ないしょの役をつけて勝負するよ。'},
-rpg:{name:'らくがき冒険',rule:'自分でかいた絵が主人公とモンスターになる冒険だよ。迷路を歩いてボスをさがそう。寄り道すると宝箱や泉があるかも。とびらを開けるには、かぎが必要だよ。'},
-pen:{name:'ペンはじき',rule:'ペンをはじいて線をのばすよ。コースからはみ出したら、もとの場所からやりなおし。先にゴールした方が勝ち。'}};
+rpg:{name:'らくがき冒険',rule:'自分でかいた絵が主人公とモンスターになる冒険だよ。迷路を歩いてボスをさがそう。寄り道すると宝箱や泉があるかも。とびらを開けるには、かぎが必要だよ。'}};
 const $=id=>document.getElementById(id), U=60;
 let inMenu=true,scroll=[0,0],game='tsumi',cell=40,first=0,moves=[],win=null,score={ox:[0,0],tsumi:[0,0],'ox-cpu':[0,0],'tsumi-cpu':[0,0],num:[0,0],'num-cpu':[0,0],sea:[0,0],'sea-cpu':[0,0],bou:[0,0],'bou-cpu':[0,0],eshi:[0,0],'eshi-cpu':[0,0],ten:[0,0],'ten-cpu':[0,0],pen:[0,0],'pen-cpu':[0,0]},armed=false,cpu=false,level=1,timer=0;
 let guide=[false,false];
@@ -452,7 +452,7 @@ function renderMenu(){
   eshi:[l('M44 8L56 20L24 52L10 56L14 42Z')+l('M38 14L50 26')+l('M30 58q10-8 18 0t12-4','o'),'絵でことばをつなぐ'],
   ten:[`<rect x="12" y="12" width="20" height="20" fill="var(--a)" opacity=".2"/>`+o(22,22,6)+l('M12 12H32V32H12Z','a')+l('M32 32H52V52','b')+[12,32,52].flatMap(a=>[12,32,52].map(b=>`<circle cx="${a}" cy="${b}" r="3.5" fill="var(--ink)"/>`)).join(''),'線で四角をかこむ'],
   yaku:[l('M6 40h16v18H6zM24 40h16v18H24zM42 40h16v18H42z','a',2.5)+l('M20 26L22 10L28 18L32 6L36 18L42 10L44 26Z','o')+`<text x="32" y="55" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ink)">？</text>`,'役をかくして王様をねらう'],
-  rpg:[l('M12 56L44 20M36 16l14 14M10 46l10 10','ink',4)+l('M38 50l6-14 5 6 6-9 4 17z','b'),'かいた絵で迷路を冒険'],
+  rpg:[l('M17 6l5 7v29H12V13z','ink',3)+l('M6 42H28M17 42V54','ink',4)+l('M34 18q12 6 26 0q2 28-13 38q-15-10-13-38z','a',3)+l('M47 26V44M40 33H54','a',3),'かいた絵で迷路を冒険'],
   pen:[l('M8 56C10 30 30 46 34 30S44 10 56 10','rule',12)+l('M10 52L22 40L32 34','a')+l('M38 40L56 22l6 6L44 46l-9 3z','ink',2.5),'はじいてゴールをめざす']};
  $('menu').innerHTML=Object.entries(G).map(([k,g])=>`<button data-game="${k}"><svg viewBox="0 0 64 64" aria-hidden="true">${art[k][0]}</svg>${g.name}<small>${art[k][1]}</small></button>`).join('');
 }
