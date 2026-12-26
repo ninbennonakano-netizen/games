@@ -881,15 +881,26 @@ function cpuShot(){
  shoot(aim.angle+g()*off,aim.len*(1+g()*off*1.5));
 }
 const poly=(pts,c,w,extra='')=>`<path d="M${pts.map(q=>q[0].toFixed(0)+' '+q[1].toFixed(0)).join('L')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
-const roadSvg=pts=>poly(pts,'var(--ink)',ROAD+12)+poly(pts,'var(--paper)',ROAD)+
- `<circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="30" fill="var(--rule)"/>`;
+/* 道を少しずつ順番にかく。重なったところは、あとの道が上を通る橋になる。
+   紙の色は15点ぶん手前からぬる（判定で行き来できる範囲と同じなので、そこにはふちが出ない） */
+function roadSvg(raw){
+ const pts=smooth(raw),n=pts.length,cut=(a,b)=>pts.slice(Math.max(0,a),b+1);
+ const dot=(q,r,c)=>`<circle cx="${q[0]}" cy="${q[1]}" r="${r}" fill="var(--${c})"/>`;
+ let v=dot(pts[0],ROAD/2+10,'ink')+dot(pts[0],ROAD/2,'paper');
+ for(let a=0;a<n-1;a+=5){
+  const b=Math.min(n-1,a+5),last=b===n-1;
+  v+=poly(cut(a-1,b),'var(--ink)',ROAD+20,'style="stroke-linecap:butt"')+(last?dot(pts[b],ROAD/2+10,'ink'):'')+
+   poly(cut(a-15,b),'var(--paper)',ROAD,'style="stroke-linecap:butt"')+(last?dot(pts[b],ROAD/2,'paper'):'');
+ }
+ return v+dot(pts[0],30,'rule');
+}
 const flag=q=>`<g transform="translate(${q[0]} ${q[1]})"><circle r="44" fill="var(--hl)" opacity=".8"/><path d="M-10 30V-40L34 -24L-10 -8" fill="var(--b)" stroke="var(--ink)" stroke-width="6" stroke-linejoin="round"/></g>`;
 function renderPen(){
  const name=p=>`${icon(p)} ${who(p)}`,act=(a,label,off)=>`<button data-k="${a}" ${off?'disabled':''}>${label}</button>`;
  const svg=body=>`<svg class="course" viewBox="0 0 1000 1250" role="img" aria-label="ペンはじきのコース">${body}</svg>`;
  if(K.phase==='course'){
   $('turn').innerHTML='コースをかこう';
-  $('num').innerHTML=`<p>スタートからゴールまで、指で一気に線をかいてね。</p>`+svg(K.raw.length>1?roadSvg(K.raw):'')+`<div class="row">${act('auto','おまかせコース')}</div>`;
+  $('num').innerHTML=`<p>スタートからゴールまで、指で一気に線をかいてね。<br><small>重なったところは橋になるよ。下の道には乗りかえられないよ。</small></p>`+svg(K.raw.length>1?roadSvg(K.raw):'')+`<div class="row">${act('auto','おまかせコース')}</div>`;
   return;
  }
  const done=K.phase==='done',moving=K.phase==='move',wait=cpu&&K.turn===1&&!done;
